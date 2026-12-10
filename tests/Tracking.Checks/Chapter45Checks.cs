@@ -16,7 +16,7 @@ using Tracking.Grpc;
 
 internal static class Chapter45Checks
 {
-    public static async Task Run(HttpClient http, string dataAddress, string root, string configuration,
+    public static async Task Run(HttpClient http, string dataAddress, string root, string configuration, string artifacts,
         Action<bool, string> check, Func<Task> stopData, Func<Task> startData)
     {
         using var channel = GrpcChannel.ForAddress(dataAddress);
@@ -72,6 +72,9 @@ internal static class Chapter45Checks
             }
             fragment Summary on Shipment { trackingCode location status }
             """;
+        using (var result = await Query(http, "query($code: String!) { shipment(trackingCode: $code) { trackingCode status version } }", new { code }))
+            check(result.RootElement.GetProperty("data").GetProperty("shipment").GetProperty("version").GetInt64() == 2,
+                "GraphQL cho khách mở rộng tập trường với version của bưu gửi");
         using (var result = await Query(http, details, new { code }))
         {
             var item = result.RootElement.GetProperty("data").GetProperty("parcel");
@@ -97,6 +100,8 @@ internal static class Chapter45Checks
         }
         await using (var customer = new ClientProcess(root, configuration, "Customer.Client", http.BaseAddress!.ToString(), "--graphql", code))
             check(await customer.Exit() == 0 && customer.Has("[GraphQL]") && customer.Has(code), "Customer hỗ trợ CLI --graphql");
+
+        await Chapter5PracticeChecks.Run(http, grpc, dataAddress, root, configuration, artifacts, code, check);
 
         var received = new ConcurrentQueue<ShipmentEvent>();
         await using var hub = new HubConnectionBuilder().WithUrl(new Uri(http.BaseAddress!, "/hubs/tracking"))

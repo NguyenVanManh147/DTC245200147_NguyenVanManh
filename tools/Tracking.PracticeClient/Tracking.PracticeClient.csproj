@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Tracking.Grpc/Tracking.Grpc.csproj" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
+  </ItemGroup>
+</Project>

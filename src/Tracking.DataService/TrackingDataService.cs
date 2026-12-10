@@ -70,6 +70,28 @@ public sealed class TrackingDataService(ShipmentStore store, ILogger<TrackingDat
         }
     }
 
+    public override async Task WatchShipment(WatchRequest request, IServerStreamWriter<ShipmentEventMessage> responseStream, ServerCallContext context)
+    {
+        var shipment = Execute(() => Required(request.TrackingCode));
+        if (request.AfterVersion < 0 || request.AfterVersion > shipment.Version)
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "after_version phải nằm từ 0 đến version hiện tại."));
+        var cursor = request.AfterVersion;
+        while (true)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            // SQLite is the source of truth. Reading by version also recovers missed events.
+            foreach (var evt in store.History(request.TrackingCode, cursor))
+            {
+                await responseStream.WriteAsync(evt.ToMessage(), context.CancellationToken);
+                cursor = evt.Version;
+                if (evt.Status == ShipmentStatus.Delivered) return;
+            }
+            var latest = Required(request.TrackingCode);
+            if (latest.Status == ShipmentStatus.Delivered && cursor >= latest.Version) return;
+            await Task.Delay(TimeSpan.FromMilliseconds(250), context.CancellationToken);
+        }
+    }
+
     private Shipment Required(string code) => store.Get(code) ?? throw new DomainException(404, "Không tìm thấy bưu gửi.");
     private MutationReply Reply(Shipment shipment) => new() { Shipment = shipment.ToMessage(), Event = store.Event(shipment.TrackingCode, shipment.Version).ToMessage() };
 }

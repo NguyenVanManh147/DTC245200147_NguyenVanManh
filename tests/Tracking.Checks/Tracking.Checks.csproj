@@ -2,6 +2,7 @@
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Tracking.Contracts/Tracking.Contracts.csproj" />
+    <ProjectReference Include="../../tools/Tracking.PracticeClient/Tracking.PracticeClient.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../src/Tracking.Grpc/Tracking.Grpc.csproj" />
     <ProjectReference Include="../../src/Tracking.DataService/Tracking.DataService.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../src/Tracking.Api/Tracking.Api.csproj" ReferenceOutputAssembly="false" />

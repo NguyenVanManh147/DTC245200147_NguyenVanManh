@@ -1,0 +1,33 @@
+syntax = "proto3";
+package tracking.notification.design.v1;
+option csharp_namespace = "Tracking.Notification.Design";
+import "google/protobuf/timestamp.proto";
+
+// Chapter 05, exercise 4: design only. No Notification Service is started yet.
+service NotificationService {
+  // Unary: submit one notification and receive acceptance, not a delivery guarantee.
+  rpc SendNotification (SendNotificationRequest) returns (NotificationAck);
+  // Server streaming: one subscription, multiple updates for a tracking code.
+  rpc WatchNotifications (WatchNotificationsRequest) returns (stream Notification);
+}
+
+message Notification {
+  string notification_id = 1;
+  string tracking_code = 2;
+  string event_id = 3;
+  int64 version = 4;
+  string status = 5;
+  string location = 6;
+  google.protobuf.Timestamp occurred_at = 7;
+  string text = 8;
+}
+
+message SendNotificationRequest { Notification notification = 1; }
+message NotificationAck {
+  string notification_id = 1;
+  bool accepted = 2;
+}
+message WatchNotificationsRequest {
+  string tracking_code = 1;
+  int64 after_version = 2;
+}

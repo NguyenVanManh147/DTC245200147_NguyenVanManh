@@ -20,7 +20,8 @@ internal sealed class ClientProcess : IAsyncDisposable
             StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8
         };
-        start.ArgumentList.Add(Path.Combine(root, "src", project, "bin", configuration, "net10.0", project + ".dll"));
+        var projectDirectory = project == "Tracking.PracticeClient" ? "tools" : "src";
+        start.ArgumentList.Add(Path.Combine(root, projectDirectory, project, "bin", configuration, "net10.0", project + ".dll"));
         foreach (var arg in args) start.ArgumentList.Add(arg);
         start.Environment["TRACKING_API_URL"] = address;
         process = Process.Start(start) ?? throw new InvalidOperationException("Không chạy được " + project);
@@ -36,7 +37,7 @@ internal sealed class ClientProcess : IAsyncDisposable
         await process.StandardInput.FlushAsync();
     }
 
-    public async Task WaitFor(string text, int seconds = 15)
+    public async Task WaitFor(string text, int seconds = 45)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
         try

@@ -1,0 +1,17 @@
+# Query for the design in dashboard.graphql, not the current /graphql schema.
+# Variables: { "codes": ["BG...", "BG..."] }
+query OperatorDashboard($codes: [ID!]!) {
+  dashboard(trackingCodes: $codes) {
+    totalShipments
+    deliveredCount
+    deliveredRate
+    missingCodes
+    shipments {
+      trackingCode
+      status
+      eventCount
+      recentEvents(first: 3) { version status location occurredAt }
+    }
+    failedShipments { trackingCode location }
+  }
+}

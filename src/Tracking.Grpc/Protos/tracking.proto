@@ -13,6 +13,8 @@ service TrackingData {
   rpc GetHistory (TrackingRequest) returns (HistoryReply);
   // A finite snapshot, ordered by version. Live notifications remain on SignalR.
   rpc StreamHistory (TrackingRequest) returns (stream ShipmentEventMessage);
+  // Replay after a version, then stream new events until Delivered or cancellation.
+  rpc WatchShipment (WatchRequest) returns (stream ShipmentEventMessage);
 }
 
 enum ShipmentState {
@@ -23,6 +25,10 @@ enum ShipmentState {
   FAILED = 4;
 }
 message TrackingRequest { string tracking_code = 1; }
+message WatchRequest {
+  string tracking_code = 1;
+  int64 after_version = 2;
+}
 message CreateRequest {
   string sender = 1;
   string recipient = 2;

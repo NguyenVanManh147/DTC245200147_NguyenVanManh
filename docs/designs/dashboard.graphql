@@ -1,0 +1,34 @@
+# Chapter 04, exercise 4: DESIGN ONLY; not the schema served at /graphql.
+# Adapted from the teacher dashboard to a bounded set of tracked parcels.
+schema { query: DashboardQuery }
+
+type DashboardQuery {
+  dashboard(trackingCodes: [ID!]!): ShipmentDashboard!
+}
+
+type ShipmentDashboard {
+  totalShipments: Int!
+  deliveredCount: Int!
+  deliveredRate: Float!
+  missingCodes: [ID!]!
+  shipments: [DashboardShipment!]!
+  failedShipments: [DashboardShipment!]!
+}
+
+type DashboardShipment {
+  trackingCode: ID!
+  status: ShipmentStatus!
+  location: String!
+  eventCount: Int!
+  recentEvents(first: Int! = 5): [DashboardEvent!]!
+}
+
+type DashboardEvent {
+  eventId: ID!
+  version: Int!
+  status: ShipmentStatus!
+  location: String!
+  occurredAt: String!
+}
+
+enum ShipmentStatus { CREATED IN_TRANSIT AT_HUB DELIVERED FAILED }

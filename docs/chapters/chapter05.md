@@ -36,7 +36,7 @@ Reply chứa cả shipment và event, API không cần RPC đọc event sau comm
 | HTTP/2, DI | Tracking.DataService/Program.cs |
 | Channel, deadline, client stub | Tracking.Api/TrackingGateway.cs và Program.cs |
 
-RPC unary: Ready, CreateShipment, GetShipment, AddEvent, GetHistory. Một request nhận một reply. StreamHistory là server streaming: một request nhận lần lượt các event của snapshot theo version rồi kết thúc. Live updates vẫn do SignalR đảm nhiệm.
+RPC unary: Ready, CreateShipment, GetShipment, AddEvent, GetHistory. Một request nhận một reply. StreamHistory trả snapshot theo version rồi kết thúc. WatchShipment phát lịch sử sau after_version rồi tiếp tục nhận event mới đến khi Delivered hoặc hủy; đây là luồng trực tiếp của bài thực hành chapter 5. Hai Console nghiệp vụ tiếp tục dùng SignalR để nhận thông báo.
 
 `.proto` mô tả service/message, không chứa SQL. Grpc.Tools sinh message, client và base server vào obj khi build. `GrpcServices="Both"` trong thư viện dùng chung sinh cả Server và Client, tương đương hai kiểu khai báo riêng của giáo trình. Server kế thừa TrackingDataBase; API gọi TrackingDataClient. Không sửa trực tiếp mã sinh.
 
@@ -55,6 +55,15 @@ await foreach (var evt in call.ResponseStream.ReadAllAsync(stopToken))
 ```
 
 Bộ kiểm thử dùng mẫu này với HTTP/2 thật, đối chiếu từng event với unary history. Client streaming/bidirectional là kiến thức tổng quan, chưa cần endpoint mới cho nghiệp vụ hiện tại.
+
+## Bài thực hành cuối chapter
+
+1. GetHistory trả lịch sử thật, client stub đọc qua gRPC và đối chiếu DTO/REST.
+2. WatchShipment nhận cập nhật mới trong lúc kết nối còn mở; test xác nhận đúng mã, không lặp version khi POST replay, nối lại bằng cursor và dừng khi Delivered/cancel. Thử bằng `dotnet run --project tools/Tracking.PracticeClient -c Release -- watch --code MA_BUU_GUI --after-version 0`; cập nhật tại Operator ở terminal khác. Cursor 0 đọc từ đầu; cursor vượt version hiện tại hoặc âm trả InvalidArgument. CLI in từng event và dừng tối đa sau 5 phút hoặc Ctrl+C.
+3. `dotnet run --project tools/Tracking.PracticeClient -c Release -- benchmark --code MA_BUU_GUI` đo 100 lượt REST và 100 lượt gRPC cùng thao tác GetShipment; xem [số đo và giới hạn](../benchmark-chuong04-05.md).
+4. [notification.proto](../designs/notification.proto) thiết kế SendNotification unary và WatchNotifications server streaming; [giải thích](../designs/README.md). Theo bài tập, chỉ thiết kế hợp đồng, chưa chạy Notification Service hoặc thêm RabbitMQ.
+
+Backend của WatchShipment đọc SQLite theo version mỗi 250 ms, sau đó đẩy qua stream HTTP/2. Dữ liệu được lưu trước nên đăng ký muộn có thể đọc bù bằng cursor. Không giữ event trong bộ nhớ vô hạn; không tuyên bố không có độ trễ hoặc đã có broker. Gỡ lỗi streaming phải quan sát cả vòng lặp đọc nhiều phản hồi, thời điểm cancel và trạng thái cuối của call; unary chỉ có một reply.
 
 ## Lỗi, deadline và hủy
 

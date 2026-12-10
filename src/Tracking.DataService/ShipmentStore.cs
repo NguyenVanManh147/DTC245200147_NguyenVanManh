@@ -55,10 +55,10 @@ public sealed class ShipmentStore
         return command.ExecuteScalar() is string body ? JsonSerializer.Deserialize<Shipment>(body, WireJson.Options) : null;
     }
 
-    public List<ShipmentEvent> History(string code)
+    public List<ShipmentEvent> History(string code, long afterVersion = 0)
     {
         using var db = Open();
-        using var command = Command(db, "SELECT body FROM events WHERE code=$code ORDER BY version", ("$code", code));
+        using var command = Command(db, "SELECT body FROM events WHERE code=$code AND version>$after ORDER BY version", ("$code", code), ("$after", afterVersion));
         using var reader = command.ExecuteReader();
         var result = new List<ShipmentEvent>();
         while (reader.Read()) result.Add(JsonSerializer.Deserialize<ShipmentEvent>(reader.GetString(0), WireJson.Options)!);

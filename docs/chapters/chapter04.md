@@ -63,4 +63,13 @@ Chưa có danh sách toàn bộ bưu gửi hoặc quan hệ ngược. Nếu sau 
 
 REST phù hợp lệnh ghi, mã HTTP và cache theo URI. GraphQL phù hợp chọn field, gộp dữ liệu cho màn hình. Không mặc định GraphQL nhanh hơn REST; cần đo payload, số lượt gọi và độ trễ trên tình huống cụ thể.
 
+## Bài thực hành cuối chapter
+
+1. Mở rộng field selection bằng version ở cấp Shipment; file requests/graphql.http có query mẫu và kiểm thử đối chiếu version đã lưu.
+2. Quan hệ history lồng đã triển khai bằng resolver thật.
+3. Đo REST và GraphQL đúng 10 lượt mỗi loại bằng `dotnet run --project tools/Tracking.PracticeClient -c Release -- benchmark --code MA_BUU_GUI`. REST đọc toàn bộ Shipment; GraphQL chỉ lấy trackingCode/status. Công cụ làm nóng mỗi đường gọi trước, xuất thời gian/payload thực trong artifacts/benchmarks.json.
+4. Thiết kế SDL bảng tổng hợp tại [dashboard.graphql](../designs/dashboard.graphql), query mẫu tại [dashboard-query.graphql](../designs/dashboard-query.graphql), giải thích ở [thiết kế](../designs/README.md). Đây là sản phẩm thiết kế theo yêu cầu bài 4, chưa ánh xạ thành endpoint runtime.
+
+Số đo, phương pháp và giới hạn tại [báo cáo benchmark](../benchmark-chuong04-05.md). Đối chiếu từng tuần tại [chapter 1–5](../doi-chieu-chapter01-05.md).
+
 Tham khảo thư viện: [Hot Chocolate](https://chillicream.com/docs/hotchocolate/). Giáo trình trên máy là căn cứ xác định phạm vi chương.

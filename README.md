@@ -1,4 +1,4 @@
-﻿# Đề 08 — Hệ thống theo dõi bưu gửi: chapter 01–05
+# Đề 08 — Hệ thống theo dõi bưu gửi: chapter 01–05
 
 **Sinh viên:** Nguyễn Văn Mạnh — **MSSV:** DTC245200147.
 
@@ -34,11 +34,12 @@ flowchart LR
 src/
   Tracking.Contracts/   DTO, enum, quy tắc chuyển trạng thái
   Tracking.Grpc/        .proto, client/server stub sinh tự động, ánh xạ DTO
-  Tracking.DataService/ Nghiệp vụ, SQLite, gRPC server
+  Tracking.DataService/ Nghiệp vụ, SQLite, gRPC server và live streaming
   Tracking.Api/         REST, GraphQL, gRPC client, SignalR hub
   Operator.Client/      Menu nhân viên và lệnh CLI
   Customer.Client/      Tra cứu REST/GraphQL, theo dõi SignalR
 tests/Tracking.Checks/  Kiểm thử các tiến trình thật, HTTP/2, HTTP và SignalR
+tools/Tracking.PracticeClient/ Benchmark và theo dõi gRPC trực tiếp để thực hành
 requests/              HTTP mẫu
 scripts/               Kịch bản demo
 docs/chapters/         Giải thích từng chương
@@ -51,20 +52,20 @@ Mở PowerShell tại thư mục chứa `ParcelTracking.sln`:
 
 ```powershell
 dotnet restore ParcelTracking.sln
-dotnet build ParcelTracking.sln --no-restore
+dotnet build ParcelTracking.sln -c Release --no-restore
 ```
 
 Mở **bốn terminal**, mỗi terminal chạy một lệnh:
 
 ```powershell
 # 1 — Dịch vụ dữ liệu nội bộ, HTTP/2
-dotnet run --project src/Tracking.DataService --no-build --urls http://localhost:5101
+dotnet run --project src/Tracking.DataService -c Release --no-build --urls http://localhost:5101
 # 2 — REST, GraphQL, SignalR
-dotnet run --project src/Tracking.Api --no-build --urls http://localhost:5080
+dotnet run --project src/Tracking.Api -c Release --no-build --urls http://localhost:5080
 # 3 — Nhân viên
-dotnet run --project src/Operator.Client --no-build
+dotnet run --project src/Operator.Client -c Release --no-build
 # 4 — Khách hàng
-dotnet run --project src/Customer.Client --no-build
+dotnet run --project src/Customer.Client -c Release --no-build
 ```
 
 Operator có menu tạo, tra cứu, cập nhật trạng thái/vị trí và xem lịch sử.
@@ -79,14 +80,14 @@ Có thể chạy `powershell -ExecutionPolicy Bypass -File scripts/demo.ps1` sau
 Giữ hai dịch vụ chạy. Thay `MA_BUU_GUI` bằng mã thật trả về từ lệnh create:
 
 ```powershell
-dotnet run --project src/Operator.Client --no-build -- create "Nguyễn Văn Mạnh" "Trần An" "Thái Nguyên"
-dotnet run --project src/Customer.Client --no-build -- MA_BUU_GUI
-dotnet run --project src/Operator.Client --no-build -- update MA_BUU_GUI InTransit "Hà Nội" "Đã xuất kho"
-dotnet run --project src/Operator.Client --no-build -- update MA_BUU_GUI AtHub "Bưu cục nhận" "Đến điểm xử lý"
-dotnet run --project src/Operator.Client --no-build -- update MA_BUU_GUI Delivered "Địa chỉ người nhận" "Giao thành công"
-dotnet run --project src/Operator.Client --no-build -- get MA_BUU_GUI
-dotnet run --project src/Operator.Client --no-build -- history MA_BUU_GUI
-dotnet run --project src/Customer.Client --no-build -- --graphql MA_BUU_GUI
+dotnet run --project src/Operator.Client -c Release --no-build -- create "Nguyễn Văn Mạnh" "Trần An" "Thái Nguyên"
+dotnet run --project src/Customer.Client -c Release --no-build -- MA_BUU_GUI
+dotnet run --project src/Operator.Client -c Release --no-build -- update MA_BUU_GUI InTransit "Hà Nội" "Đã xuất kho"
+dotnet run --project src/Operator.Client -c Release --no-build -- update MA_BUU_GUI AtHub "Bưu cục nhận" "Đến điểm xử lý"
+dotnet run --project src/Operator.Client -c Release --no-build -- update MA_BUU_GUI Delivered "Địa chỉ người nhận" "Giao thành công"
+dotnet run --project src/Operator.Client -c Release --no-build -- get MA_BUU_GUI
+dotnet run --project src/Operator.Client -c Release --no-build -- history MA_BUU_GUI
+dotnet run --project src/Customer.Client -c Release --no-build -- --graphql MA_BUU_GUI
 ```
 
 Lệnh Customer theo dõi chạy liên tục; dùng terminal khác để cập nhật. Có thể truyền nhiều mã để theo dõi đồng thời. Ctrl+C dừng client.
@@ -134,9 +135,30 @@ Mã không tồn tại trả `data.shipment: null`. Query sai hoặc lỗi backe
 
 [tracking.proto](src/Tracking.Grpc/Protos/tracking.proto) khai báo unary `Ready`, `CreateShipment`, `GetShipment`, `AddEvent`, `GetHistory` và server streaming `StreamHistory`. Streaming trả snapshot lịch sử theo version rồi kết thúc; thông báo trực tiếp tiếp tục dùng SignalR.
 
+RPC `WatchShipment` đọc lịch sử sau `after_version`, sau đó đẩy các cập nhật mới đến khi Delivered, client hủy hoặc hết deadline. Backend đọc SQLite theo version mỗi 250 ms, không thêm broker ở mốc này. Hai Console nghiệp vụ vẫn dùng SignalR; client thực hành bên dưới minh họa server streaming gRPC riêng.
+
 Tracking.Grpc dùng `GrpcServices="Both"` để sinh hai stub dùng chung. Không sửa mã sinh trong obj hoặc đổi số field đã sử dụng. API dùng lại channel và đặt deadline cho từng RPC; truyền CancellationToken từ HTTP tới gRPC. Dịch vụ kiểm tra enum/đầu vào cả khi được gọi trực tiếp.
 
 Luồng ghi: Console → REST → gRPC → transaction SQLite → protobuf phản hồi → SignalR đúng group → JSON 201. Lưu và push chưa phải giao dịch phân tán: nếu API dừng sau commit, khách có thể lỡ push và cần đọc history. Timeout lệnh ghi không chứng minh thao tác đã bị rollback; khi thử lại, giữ cùng Idempotency-Key và nội dung. API không tự gửi lại lệnh ghi.
+
+## Thực hành và đo lường Chapter 04–05
+
+Mỗi tuần tương ứng một chapter, áp dụng vào cùng dự án bưu gửi. Xem [bảng đối chiếu từng tuần và từng bài thực hành](docs/doi-chieu-chapter01-05.md).
+
+Giữ DataService/API chạy cùng bản Release vừa build. Tạo mã tại Operator rồi dùng mã thật:
+
+```powershell
+# Theo dõi qua gRPC; cập nhật bưu gửi tại Operator ở terminal khác
+dotnet run --project tools/Tracking.PracticeClient -c Release --no-build -- watch --code MA_BUU_GUI --after-version 0
+# Chỉ đọc dữ liệu: 10 lượt REST/GraphQL và 100 lượt REST/gRPC
+dotnet run --project tools/Tracking.PracticeClient -c Release --no-build -- benchmark --code MA_BUU_GUI
+```
+
+Watch in từng cập nhật và dừng khi Delivered, Ctrl+C hoặc sau 5 phút. Cursor 0 đọc từ đầu; cursor âm hoặc vượt version hiện tại trả lỗi. Benchmark có một lượt làm nóng cho mỗi đường gọi, không tính vào 10/100 lượt; xuất số đo thật tại `artifacts/benchmarks.json`. Không cập nhật mã trong lúc đo. Đổi địa chỉ bằng `--api`/`--grpc`, đổi file bằng `--output`; `--help` xem cú pháp.
+
+Xem [phương pháp và kết quả đo](docs/benchmark-chuong04-05.md). REST có thêm hop nội bộ so với gọi gRPC trực tiếp, nên không coi số đo là so sánh riêng giao thức. Payload chỉ tính body JSON hoặc message protobuf, không tính header/frame.
+
+Bài thiết kế SDL bảng tổng hợp và hợp đồng `notification.proto` ở [docs/designs](docs/designs/README.md). Theo yêu cầu bài tập, đây là thiết kế, chưa phải endpoint thống kê hoặc Notification Service đã chạy. Mutation, client/bidirectional streaming và giao diện web không phải chức năng bắt buộc phải thêm cho mốc hiện tại.
 
 ## Cấu hình và dữ liệu cũ
 
@@ -150,27 +172,28 @@ Luồng ghi: Console → REST → gRPC → transaction SQLite → protobuf phả
 Ví dụ trong terminal API: `$env:DataService__Address = "http://localhost:5101"`.
 Địa chỉ lắng nghe dùng `--urls` như hướng dẫn chạy.
 
-DataService sở hữu SQLite; API không truy cập file database. Với `dotnet run --project src/Tracking.DataService`, mặc định vẫn dùng `src/Tracking.Api/data/tracking.db` để giữ dữ liệu chapter 1–3, không cần đổi lược đồ. Đường dẫn tương đối tính theo working directory của DataService; nên đặt Storage__Path tuyệt đối khi chạy từ nơi khác. Chỉ chạy một DataService ghi vào database này.
+DataService sở hữu SQLite; API không truy cập file database. Với `dotnet run --project src/Tracking.DataService -c Release`, mặc định vẫn dùng `src/Tracking.Api/data/tracking.db` để giữ dữ liệu chapter 1–3, không cần đổi lược đồ. Đường dẫn tương đối tính theo working directory của DataService; nên đặt Storage__Path tuyệt đối khi chạy từ nơi khác. Chỉ chạy một DataService ghi vào database này.
 
 Backend dừng: API vẫn sống nhưng readiness trả 503, REST trả 503. RPC quá deadline: REST trả 504. GraphQL báo lỗi có code `UNAVAILABLE` hoặc `DEADLINEEXCEEDED`. Khi backend chạy lại, channel phục hồi sau thời gian backoff; đợi `/health/ready` trả 200 rồi thao tác tiếp.
 
 ## Kiểm thử
 
 ```powershell
-dotnet run --project tests/Tracking.Checks
+dotnet run --project tests/Tracking.Checks -c Release
 # Chỉ kiểm tra phần mới:
-dotnet run --project tests/Tracking.Checks --no-build -- --chapter45
+dotnet run --project tests/Tracking.Checks -c Release --no-build -- --chapter45
 ```
 
 Bộ kiểm thử tự chạy DataService và API ở hai cổng trống, database riêng trong artifacts và dừng đúng tiến trình nó tạo. Kiểm tra cả Console thật qua stdin/stdout, REST, SignalR WebSocket, GraphQL và gRPC HTTP/2. Server chậm trong bộ kiểm thử giúp xác nhận deadline/cancellation và HTTP 504; dịch vụ thật không có chế độ giả lập.
 
-Build thành công với **0 warning/0 error**, kiểm thử toàn bộ **113/113 đạt** (10/12/2026). Xem [kết quả nghiệm thu chapter 1–5](docs/kiem-thu-chuong01-05.md).
+Build Release thành công với **0 warning/0 error**, kiểm thử toàn bộ **128/128 đạt** (10/12/2026). Xem [kết quả nghiệm thu chapter 1–5](docs/kiem-thu-chuong01-05.md).
 
 ## Tài liệu và giới hạn
 
 - [Chapter 01](docs/chapters/chapter01.md), [Chapter 02](docs/chapters/chapter02.md), [Chapter 03](docs/chapters/chapter03.md).
 - [Chapter 04: GraphQL](docs/chapters/chapter04.md), [Chapter 05: gRPC](docs/chapters/chapter05.md).
 - [Báo cáo bổ sung chapter 4–5](docs/bao-cao-chuong04-05.md).
+- [Đối chiếu mỗi tuần một chapter](docs/doi-chieu-chapter01-05.md), [kết quả benchmark](docs/benchmark-chuong04-05.md), [các bản thiết kế](docs/designs/README.md).
 - [Báo cáo mốc cũ chapter 1–3](docs/bao-cao-chuong01-03.md), [kiểm thử mốc cũ](docs/kiem-thu-chuong01-03.md).
 - [Yêu cầu giai đoạn 1, lưu để đối chiếu](docs/de-bai-giai-doan1-chapter01-03.md).
 

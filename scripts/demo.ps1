@@ -9,7 +9,7 @@ try {
     $code = $shipment.trackingCode
     Write-Host "Đã tạo bưu gửi: $code" -ForegroundColor Green
     Write-Host 'Mở terminal khác tại thư mục dự án và chạy:'
-    Write-Host "dotnet run --project src/Customer.Client --no-build -- $code" -ForegroundColor Cyan
+    Write-Host "dotnet run --project src/Customer.Client -c Release --no-build -- $code" -ForegroundColor Cyan
     $null = Read-Host 'Khi khách đã kết nối, nhấn Enter để cập nhật hành trình'
     foreach ($status in @('InTransit', 'AtHub', 'Delivered')) {
         $update = @{ status = $status; location = "Điểm xử lý $status"; note = "Demo chapter 1–5: $status" } | ConvertTo-Json

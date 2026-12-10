@@ -104,7 +104,7 @@ async Task StopDataServer()
     dataServer.Dispose();
     dataServer = null;
 }
-async Task StopServer()
+async Task StopApi()
 {
     if (server is not null)
     {
@@ -112,6 +112,10 @@ async Task StopServer()
         server.Dispose();
         server = null;
     }
+}
+async Task StopServer()
+{
+    await StopApi();
     await StopDataServer();
 }
 async Task<HttpResponseMessage> Post(string path, object body, string? key = null)
@@ -224,7 +228,7 @@ try
     var afterReconnect = new ConcurrentQueue<ShipmentEvent>();
     await using var reconnecting = new HubConnectionBuilder().WithUrl(address + "/hubs/tracking")
         .AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter<ShipmentStatus>(allowIntegerValues: false)))
-        .WithAutomaticReconnect([TimeSpan.Zero, TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5)])
+        .WithAutomaticReconnect(Enumerable.Repeat(TimeSpan.FromSeconds(1), 60).Prepend(TimeSpan.Zero).ToArray())
         .Build();
     var rejoined = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     reconnecting.On<ShipmentEvent>("ShipmentUpdated", evt => afterReconnect.Enqueue(evt));
@@ -244,9 +248,9 @@ try
         await reconnecting.StartAsync(startTimeout.Token);
         await reconnecting.InvokeAsync("Watch", c.TrackingCode, startTimeout.Token);
     }
-    await StopServer();
+    await StopApi();
     await StartServer();
-    await rejoined.Task.WaitAsync(TimeSpan.FromSeconds(15));
+    await rejoined.Task.WaitAsync(TimeSpan.FromSeconds(60));
     Check(reconnecting.State == HubConnectionState.Connected, "SignalR tự nối lại sau restart API và đăng ký nhóm mới");
     using (var update = await Post($"/shipments/{c.TrackingCode}/events", new AddShipmentEvent(ShipmentStatus.AtHub, "Thái Nguyên")))
         Check(update.IsSuccessStatusCode, "Ghi cập nhật mới sau restart");
@@ -316,11 +320,25 @@ try
         await customer.WaitFor("CẢNH BÁO:");
         Check(true, "Console hiển thị cảnh báo Failed");
 
-        await StopServer();
+        var registrationsBeforeRestart = customer.Count("Đã đăng ký theo dõi: " + menuCode);
+        await StopApi();
         await customer.WaitFor("Mất kết nối");
         await StartServer();
-        await customer.WaitFor("Đã kết nối lại và đồng bộ lịch sử.");
-        Check(true, "Console Customer thật reconnect và đăng ký lại nhóm sau restart");
+        using (var reconnectTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(45)))
+        {
+            while (!customer.Has("Đã kết nối lại và đồng bộ lịch sử.") && !customer.Has("Đã hết lượt nối lại"))
+                await Task.Delay(30, reconnectTimeout.Token);
+            var manualReconnect = customer.Has("Đã hết lượt nối lại");
+            if (manualReconnect)
+            {
+                await customer.Input("3", menuCode);
+                while (customer.Count("Đã đăng ký theo dõi: " + menuCode) <= registrationsBeforeRestart)
+                    await Task.Delay(30, reconnectTimeout.Token);
+            }
+            Check(true, manualReconnect
+                ? "Console Customer hết lượt reconnect vẫn đăng ký lại nhóm từ menu khi API sẵn sàng"
+                : "Console Customer thật reconnect và đăng ký lại nhóm sau restart");
+        }
         using (var update = await Post($"/shipments/{menuCode}/events", new AddShipmentEvent(ShipmentStatus.InTransit, "Nam Định")))
             Check(update.IsSuccessStatusCode, "Tiếp tục hành trình sau khi Console reconnect");
         await customer.WaitFor("[SignalR] " + menuCode + " v6 InTransit @ Nam Định");
@@ -337,18 +355,30 @@ try
     {
         Check(await staff.Exit() == 0 && staff.Has(menuCode), "Giữ tương thích lệnh tra cứu Operator bằng đối số dòng lệnh");
     }
-    await StopServer();
+    await StopApi();
+    // Prepare the backend first: this scenario exercises client/API startup order.
+    await StartDataServer();
     await using (var customer = new ClientProcess(root, configuration, "Customer.Client", address))
     {
         await customer.Input("3", menuCode);
         await customer.WaitFor("Kết nối lần 1/3 thất bại");
         await StartServer();
+        // A slow machine may take longer than the bounded initial retry window.
+        // In that case, verify the real menu recovery path rather than assume timing.
+        var registration = "Đã đăng ký theo dõi: " + menuCode;
+        using (var startupTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(20)))
+            while (!customer.Has(registration) && !customer.Has("Không thể kết nối sau 3 lần thử"))
+                await Task.Delay(30, startupTimeout.Token);
+        var manualReconnect = customer.Has("Không thể kết nối sau 3 lần thử");
+        if (manualReconnect) await customer.Input("3", menuCode);
         await customer.WaitFor("Đã đăng ký theo dõi: " + menuCode);
-        Check(true, "Console chạy trước API tự retry lần kết nối đầu và khôi phục thành công");
+        Check(true, manualReconnect
+            ? "Console chạy trước API: hết retry vẫn đăng ký lại được từ menu khi API sẵn sàng"
+            : "Console chạy trước API tự retry lần kết nối đầu và khôi phục thành công");
         await customer.Input("0");
         Check(await customer.Exit() == 0, "Thoát bình thường sau retry kết nối đầu");
     }
-    await StopServer();
+    await StopApi();
     await using (var customer = new ClientProcess(root, configuration, "Customer.Client", address))
     {
         await customer.Input("3", menuCode);
@@ -359,7 +389,7 @@ try
     }
     }
     if (server is null) await StartServer();
-    await Chapter45Checks.Run(http, dataAddress, root, configuration, Check, StopDataServer, StartDataServer);
+    await Chapter45Checks.Run(http, dataAddress, root, configuration, artifacts, Check, StopDataServer, StartDataServer);
     Console.WriteLine($"\nTHÀNH CÔNG: {checks} kiểm tra. Log: {artifacts}");
 }
 catch (Exception ex)

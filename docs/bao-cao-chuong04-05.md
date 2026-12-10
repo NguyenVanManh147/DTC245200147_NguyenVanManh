@@ -15,16 +15,18 @@ GraphQL phục vụ màn hình cần chọn field và kết hợp hiện trạng
 | Chương | Nội dung |
 | --- | --- |
 | 04 | /graphql, schema, shipment/history, quan hệ lồng, field selection, variables, aliases, fragments, operationName, introspection |
-| 04 | Customer mục 6, CLI --graphql, kiểm tra errors và mã không tồn tại |
-| 05 | .proto, sinh hai stub, mapper, unary và server streaming snapshot history |
+| 04 | Customer mục 6, CLI --graphql, kiểm tra errors; benchmark 10 lượt; SDL bảng tổng hợp |
+| 05 | .proto, sinh hai stub, mapper, unary, snapshot và WatchShipment trực tiếp |
 | 05 | Giao tiếp HTTP/2 thật giữa API và backend, deadline, cancellation, status mapping |
 | 05 | Backend restart, channel phục hồi sau backoff, SQLite và SignalR tiếp tục hoạt động |
 
-StreamHistory là snapshot hữu hạn, không thay live push SignalR. GraphQL chỉ có query; ghi dữ liệu bằng REST. Không tuyên bố đã thực hiện tất cả bài tập mở rộng của giáo trình như benchmark đầy đủ, client/bidirectional streaming hoặc GraphQL mutation.
+StreamHistory là snapshot hữu hạn; WatchShipment phát lại sau cursor rồi nhận cập nhật mới đến khi Delivered hoặc hủy. PracticeClient có chế độ watch và benchmark, đo đủ 10 lượt REST/GraphQL và 100 lượt REST/gRPC. SDL bảng tổng hợp và notification.proto được bàn giao dưới dạng thiết kế theo bài tập, không mô tả là endpoint đã triển khai. GraphQL chỉ có query; ghi dữ liệu bằng REST. Client/bidirectional streaming và mutation không phải bài thực hành bắt buộc phải thêm trong mốc này.
+
+Mỗi tuần một chapter được đối chiếu riêng tại [bảng theo tuần](doi-chieu-chapter01-05.md), gồm cách chuyển từng bài thực hành EduSubmit sang đề 08. Số đo thật, phương pháp và giới hạn tại [benchmark](benchmark-chuong04-05.md).
 
 Giải thích và trình diễn: [chapter 4](chapters/chapter04.md), [chapter 5](chapters/chapter05.md). Build/chạy/cấu hình: [README](../README.md). Bằng chứng thực nghiệm: [kiểm thử chapter 1–5](kiem-thu-chuong01-05.md). Bộ kiểm thử giữ 73 trường hợp cũ, thêm nhóm mới với các tiến trình/Console và kết nối HTTP/2 thật. Server chậm trong tests xác nhận deadline/hủy mà không thêm chế độ giả lập vào dịch vụ thật.
 
-Nghiệm thu ngày 10/12/2026: build 0 warning/0 error, toàn bộ **113/113 kiểm tra đạt** (73 trường hợp trước và 40 trường hợp mới). Nhóm chapter 4–5 cũng chạy độc lập đạt 40/40.
+Nghiệm thu bổ sung ngày 10/12/2026: build Release 0 warning/0 error, toàn bộ **128/128 kiểm tra đạt** (73 trường hợp chapter 1–3 và 55 trường hợp chapter 4–5). Nhóm chapter 4–5 cũng chạy độc lập đạt 55/55. Bản trước lần bổ sung này có 113 kiểm tra.
 
 ## Giới hạn và điểm dừng
 

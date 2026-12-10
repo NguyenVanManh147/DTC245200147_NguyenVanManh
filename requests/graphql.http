@@ -10,6 +10,15 @@ Content-Type: application/json
   "variables": { "code": "{{code}}" }
 }
 
+### Exercise 1: extend field selection with version
+POST {{api}}/graphql
+Content-Type: application/json
+
+{
+  "query": "query($code: String!) { shipment(trackingCode: $code) { trackingCode status version } }",
+  "variables": { "code": "{{code}}" }
+}
+
 ### Nested history, one HTTP request
 POST {{api}}/graphql
 Content-Type: application/json

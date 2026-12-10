@@ -1,156 +1,179 @@
-# Đề 08 — Hệ thống theo dõi bưu gửi: chapter 01–03
+﻿# Đề 08 — Hệ thống theo dõi bưu gửi: chapter 01–05
 
 **Sinh viên:** Nguyễn Văn Mạnh — **MSSV:** DTC245200147.
 
-Phiên bản thực hành đến hết **chapter 3**, học phần Phát triển ứng dụng phân tán.
-C# / .NET 10 / ASP.NET Core Minimal API / SQLite / SignalR; hai client dạng Console.
-Đã hoàn thiện menu của hai client, tra cứu/hủy theo dõi phía khách và cập nhật vị trí khi giữ trạng thái. Build không lỗi/cảnh báo; bộ kiểm thử hiện tại đạt **73/73**.
+Phiên bản thực hành đến hết **Chapter 05**, học phần Phát triển ứng dụng phân tán.
+C# / .NET 10 / ASP.NET Core Minimal API / SQLite / SignalR / GraphQL / gRPC; hai client Console.
 
-## Nội dung đã hoàn thành
+## Phạm vi đã triển khai
 
-| Chapter | Nội dung học | Áp dụng vào đề 8 |
+| Chapter | Kiến thức | Áp dụng |
 | --- | --- | --- |
-| 01 | Client/server, request/response, Minimal API, HttpClient | API và client chạy thành các tiến trình riêng, trao đổi HTTP/JSON |
-| 02 | REST, DTO, URI, HTTP status và xử lý lỗi | Tạo bưu gửi, sinh mã, cập nhật trạng thái/vị trí, tra cứu trạng thái và lịch sử |
-| 03 | SignalR hub, groups, reconnect, kết hợp REST và push | Khách theo dõi một hoặc nhiều mã, nhận cập nhật ngay, đọc lịch sử khi kết nối lại |
+| 01 | Client/server, HTTP/JSON, HttpClient | API và hai Console chạy độc lập |
+| 02 | REST, DTO, HTTP status và xử lý lỗi | Tạo mã, cập nhật trạng thái/vị trí, tra cứu và lịch sử |
+| 03 | SignalR, groups, reconnect | Theo dõi nhiều mã, hủy theo dõi, nhận thông báo, đồng bộ lịch sử |
+| 04 | GraphQL: schema, query, resolver, variables, chọn field | Tra cứu linh hoạt, bưu gửi và history lồng trong một HTTP request |
+| 05 | gRPC: protobuf, stub, unary, server streaming, deadline/cancellation | API gọi dịch vụ dữ liệu độc lập qua HTTP/2 |
 
-Đây là mốc trung gian của đề 8. Kiến trúc RabbitMQ → Notification Service độc lập và đóng gói Docker của bài cuối kì sẽ được thực hiện ở các chương sau. Ở mốc chapter 3, chức năng thông báo nằm trong Tracking.Api và dùng `IHubContext` đúng nội dung bài học.
+Đây là mốc trung gian của đề 08. RabbitMQ, Notification Service độc lập và Docker/Compose còn ở giai đoạn sau. GraphQL và việc tách dịch vụ dữ liệu là lựa chọn triển khai để áp dụng chapter 4–5; DataService không thay cho Notification Service của đề cuối kì.
 
-## Kiến trúc hiện tại
+## Kiến trúc
 
 ```mermaid
 flowchart LR
     O[Operator Console] -->|REST HTTP/JSON| A[Tracking.Api]
-    A -->|Transaction| D[(SQLite)]
-    C[Customer Console] -->|REST: trạng thái và lịch sử| A
-    C -->|Watch: đăng ký nhóm theo mã| H[SignalR Hub trong API]
+    C[Customer Console] -->|REST hoặc GraphQL| A
+    A -->|gRPC / protobuf / HTTP2| S[Tracking.DataService]
+    S -->|Transaction| D[(SQLite)]
+    C -->|Watch / Unwatch| H[SignalR Hub trong API]
     A -->|Sau khi lưu: ShipmentUpdated| H
-    H -->|Push đúng nhóm| C
+    H -->|Push theo mã| C
 ```
 
 ```text
 src/
-  Tracking.Contracts/  DTO, enum trạng thái, quy tắc chuyển trạng thái
-  Tracking.Api/        Bốn REST endpoint, SQLite, SignalR hub
-  Operator.Client/     Nhân viên tạo, cập nhật và tra cứu bưu gửi
-  Customer.Client/     Khách xem lịch sử và nhận thông báo trực tiếp
-tests/Tracking.Checks/ Kiểm tra tích hợp HTTP + SignalR với API thật
-docs/chapters/         Hướng dẫn và giải thích cho từng chapter
-requests/             HTTP mẫu để thao tác trong IDE
+  Tracking.Contracts/   DTO, enum, quy tắc chuyển trạng thái
+  Tracking.Grpc/        .proto, client/server stub sinh tự động, ánh xạ DTO
+  Tracking.DataService/ Nghiệp vụ, SQLite, gRPC server
+  Tracking.Api/         REST, GraphQL, gRPC client, SignalR hub
+  Operator.Client/      Menu nhân viên và lệnh CLI
+  Customer.Client/      Tra cứu REST/GraphQL, theo dõi SignalR
+tests/Tracking.Checks/  Kiểm thử các tiến trình thật, HTTP/2, HTTP và SignalR
+requests/              HTTP mẫu
+scripts/               Kịch bản demo
+docs/chapters/         Giải thích từng chương
 ```
 
-## Cài đặt và build
+## Build và chạy
 
-Cần .NET SDK 10.x; lần restore đầu cần Internet. Không cần Docker ở mốc này.
-Mở PowerShell tại thư mục có `ParcelTracking.sln`:
+Cần .NET SDK 10.x; restore lần đầu cần Internet. Chưa cần RabbitMQ hoặc Docker.
+Mở PowerShell tại thư mục chứa `ParcelTracking.sln`:
 
 ```powershell
 dotnet restore ParcelTracking.sln
 dotnet build ParcelTracking.sln --no-restore
 ```
 
-## Chạy bằng menu
-
-Mở ba terminal tại thư mục dự án. Terminal thứ nhất chạy API; hai terminal còn lại chạy client không có đối số:
+Mở **bốn terminal**, mỗi terminal chạy một lệnh:
 
 ```powershell
-# Terminal 1
+# 1 — Dịch vụ dữ liệu nội bộ, HTTP/2
+dotnet run --project src/Tracking.DataService --no-build --urls http://localhost:5101
+# 2 — REST, GraphQL, SignalR
 dotnet run --project src/Tracking.Api --no-build --urls http://localhost:5080
-# Terminal 2
+# 3 — Nhân viên
 dotnet run --project src/Operator.Client --no-build
-# Terminal 3
+# 4 — Khách hàng
 dotnet run --project src/Customer.Client --no-build
 ```
 
-Operator có menu tạo, tra cứu, cập nhật và xem lịch sử. Customer có menu tra cứu, lịch sử, đăng ký/hủy theo dõi và danh sách mã đang theo dõi. Chọn `0` để thoát. Nhập sai lựa chọn hoặc trạng thái sẽ báo lỗi rồi quay lại menu.
+Operator có menu tạo, tra cứu, cập nhật trạng thái/vị trí và xem lịch sử.
+Customer có mục `1` tra cứu REST, `2` lịch sử, `3` đăng ký theo dõi, `4` hủy, `5` danh sách theo dõi, `6` tra cứu tổng hợp bằng GraphQL. Chọn `0` để thoát. Nhập sai sẽ báo lỗi rồi quay lại menu.
 
-Tạo bưu gửi ở Operator, sao chép mã sang Customer và chọn `3` để theo dõi. Sau đó cập nhật tại Operator; thông báo xuất hiện ngay trong menu Customer. Chọn `4` ở Customer để hủy theo dõi. Tra cứu và xem lịch sử bằng mục `1`/`2` hoạt động qua REST, không cần đăng ký SignalR.
+Tạo bưu gửi tại Operator, sao chép mã sang mục `3` của Customer. Khi cập nhật tại Operator, Customer nhận thông báo ngay cả khi đang đợi nhập ở menu. Mục `6` lấy trạng thái và lịch sử trong một GraphQL request.
 
-Customer thử kết nối đầu tối đa 3 lần, mỗi lần timeout 5 giây, chờ 1/2 giây giữa các lần. Nếu API chưa chạy, có thể bật API trong lúc thử lại; sau khi hết lượt, menu báo lỗi và cho chọn lại hoặc thoát. Ctrl+C hủy thao tác đang chờ. Sau kết nối thành công, mất mạng tạm thời dùng 4 lượt automatic reconnect (0/2/5/10 giây), đăng ký lại nhóm và đọc lịch sử.
+Có thể chạy `powershell -ExecutionPolicy Bypass -File scripts/demo.ps1` sau khi hai dịch vụ đã chạy để tạo dữ liệu và trình diễn từng bước.
 
-## Chạy bằng dòng lệnh trong ba terminal
+## Chạy bằng dòng lệnh
 
-**Terminal 1 — API:**
-
-```powershell
-dotnet run --project src/Tracking.Api --no-build --urls http://localhost:5080
-```
-
-**Terminal 2 — Nhân viên tạo bưu gửi:**
+Giữ hai dịch vụ chạy. Thay `MA_BUU_GUI` bằng mã thật trả về từ lệnh create:
 
 ```powershell
 dotnet run --project src/Operator.Client --no-build -- create "Nguyễn Văn Mạnh" "Trần An" "Thái Nguyên"
-```
-
-Sao chép trường `trackingCode` trong JSON (bắt đầu bằng `BG`). Ví dụ dưới đây dùng `MA_BUU_GUI` làm chỗ điền mã thật.
-
-**Terminal 3 — Khách bắt đầu theo dõi:**
-
-```powershell
 dotnet run --project src/Customer.Client --no-build -- MA_BUU_GUI
-```
-
-**Quay lại terminal 2 — Cập nhật hành trình:**
-
-```powershell
 dotnet run --project src/Operator.Client --no-build -- update MA_BUU_GUI InTransit "Hà Nội" "Đã xuất kho"
 dotnet run --project src/Operator.Client --no-build -- update MA_BUU_GUI AtHub "Bưu cục nhận" "Đến điểm xử lý"
 dotnet run --project src/Operator.Client --no-build -- update MA_BUU_GUI Delivered "Địa chỉ người nhận" "Giao thành công"
 dotnet run --project src/Operator.Client --no-build -- get MA_BUU_GUI
 dotnet run --project src/Operator.Client --no-build -- history MA_BUU_GUI
+dotnet run --project src/Customer.Client --no-build -- --graphql MA_BUU_GUI
 ```
 
-Terminal 3 nhận các dòng `[SignalR] ... InTransit/AtHub/Delivered` mà không phải gọi GET liên tục.
-Để theo dõi hai mã, truyền hai đối số cho Customer.Client. Ctrl+C dừng client.
-Client tự thử lại khi API chưa chạy, tự nối lại khi kết nối bị ngắt tạm thời và đăng ký lại nhóm khi kết nối mới được lập.
+Lệnh Customer theo dõi chạy liên tục; dùng terminal khác để cập nhật. Có thể truyền nhiều mã để theo dõi đồng thời. Ctrl+C dừng client.
 
-Có thể chạy `powershell -ExecutionPolicy Bypass -File scripts/demo.ps1` sau khi API chạy để tạo dữ liệu và hướng dẫn trình diễn từng bước.
+Kết nối SignalR ban đầu thử tối đa 3 lần, timeout 5 giây/lần, chờ 1/2 giây giữa các lần. Sau khi đã kết nối, automatic reconnect dùng 4 lượt (0/2/5/10 giây), vào lại group rồi đọc lịch sử REST. Hết lượt thì chọn đăng ký lại trong menu hoặc chạy lại client. EventId giúp loại trùng giữa live push và dữ liệu khôi phục.
 
-## API và dữ liệu
+## API và nghiệp vụ
 
 | Method | Endpoint | Kết quả |
 | --- | --- | --- |
-| POST | `/shipments` | 201 + Location, sinh mã theo dõi |
-| GET | `/shipments/{trackingCode}` | 200 + trạng thái hiện tại hoặc 404 |
-| POST | `/shipments/{trackingCode}/events` | 201 + trạng thái mới; phát SignalR sau khi lưu |
-| GET | `/shipments/{trackingCode}/history` | 200 + lịch sử theo version tăng dần hoặc 404 |
-| GET | `/health/live`, `/health/ready` | Kiểm tra tiến trình và SQLite |
-| SignalR | `/hubs/tracking` | `Watch(code)`, `Unwatch(code)`, sự kiện `ShipmentUpdated` |
+| POST | `/shipments` | 201 + Location; sinh mã và sự kiện Created |
+| GET | `/shipments/{trackingCode}` | 200 hoặc 404 |
+| POST | `/shipments/{trackingCode}/events` | 201 + DTO trạng thái mới; phát SignalR sau khi lưu |
+| GET | `/shipments/{trackingCode}/history` | 200 + lịch sử theo version hoặc 404 |
+| POST | `/graphql` | `shipment`, `history`, quan hệ `shipment.history` |
+| GET | `/health/live`, `/health/ready` | Tiến trình API; khả năng gọi gRPC và SQLite |
+| SignalR | `/hubs/tracking` | `Watch(code)`, `Unwatch(code)`, nhận `ShipmentUpdated` |
 
 Body tạo: `{"sender":"Mạnh","recipient":"An","location":"Thái Nguyên"}`.
 Body cập nhật: `{"status":"InTransit","location":"Hà Nội","note":"Đã xuất kho"}`.
 
-Các trạng thái: `Created`, `InTransit`, `AtHub`, `Delivered`, `Failed`.
-Quy tắc: Created → InTransit/AtHub/Failed; InTransit → AtHub/Delivered/Failed; AtHub → InTransit/Delivered/Failed; Failed → InTransit/AtHub; Delivered là kết thúc.
-Các trạng thái chưa kết thúc được giữ nguyên khi chuyển sang vị trí khác; mỗi lần đổi vị trí tạo một sự kiện và gửi SignalR. Ví dụ `update MA_BUU_GUI InTransit "Lào Cai" "Qua điểm trung chuyển"` sau khi đang InTransit tại Hà Nội.
-Nếu trạng thái và vị trí đều không đổi (bỏ khoảng trắng hai đầu và không phân biệt hoa/thường ở vị trí), trả 409; thay ghi chú đơn lẻ không tạo mốc hành trình mới. Delivered không cho cập nhật tiếp kể cả chỉ đổi vị trí.
-Người gửi/nhận/vị trí: 1–200 ký tự; ghi chú tối đa 1000 ký tự.
-400 cho dữ liệu sai, 404 cho mã không tồn tại, 409 cho chuyển trạng thái trái quy tắc.
+Trạng thái: Created, InTransit, AtHub, Delivered, Failed.
+Created → InTransit/AtHub/Failed; InTransit → AtHub/Delivered/Failed; AtHub → InTransit/Delivered/Failed; Failed → InTransit/AtHub. Delivered là kết thúc.
 
-SQLite tự tạo ở `src/Tracking.Api/data/tracking.db` khi dùng `dotnet run --project`; đường dẫn tương đối với working directory của tiến trình API. Có thể đặt `Storage__Path` bằng đường dẫn tuyệt đối.
-Mỗi thao tác ghi trạng thái và lịch sử trong cùng transaction. Dữ liệu vẫn còn khi khởi động lại; thời điểm lưu UTC, client hiển thị giờ địa phương.
-Header `Idempotency-Key` là bổ sung để thử lại POST mà không tạo trùng; `X-Correlation-ID` hỗ trợ đối chiếu log.
+Khi chưa Delivered, giữ trạng thái nhưng đổi vị trí vẫn tạo sự kiện và thông báo. Cả trạng thái/vị trí không đổi (vị trí được trim và so sánh không phân biệt hoa/thường) trả 409, kể cả ghi chú khác. Người gửi/nhận/vị trí dài 1–200 ký tự; ghi chú tối đa 1000. Lỗi dữ liệu trả 400, không tồn tại trả 404, xung đột trả 409.
 
-Đổi cổng/địa chỉ bằng `--urls` cho API và `$env:TRACKING_API_URL = "http://localhost:5080"` cho hai client.
+`Idempotency-Key` giúp gửi lại POST cùng nội dung mà không tạo trùng. `X-Correlation-ID` liên kết log API với lệnh ghi tại DataService. Trạng thái và sự kiện lưu cùng transaction; thời gian UTC, Console hiển thị giờ địa phương.
 
-## Kiểm tra tự động
+## GraphQL — chapter 4
+
+Gửi `POST /graphql`, hoặc dùng [requests/graphql.http](requests/graphql.http):
+
+```json
+{
+  "query": "query($code: String!) { shipment(trackingCode: $code) { trackingCode status location history { version status location occurredAt } } }",
+  "variables": { "code": "MA_BUU_GUI" }
+}
+```
+
+Chỉ cần trạng thái thì bỏ location/history; server không trả những field đó. Hot Chocolate xử lý schema, cú pháp, chọn field, variables, aliases, fragments và introspection. REST vẫn dùng `InTransit`/`AtHub`, enum GraphQL dùng `IN_TRANSIT`/`AT_HUB`.
+
+Mã không tồn tại trả `data.shipment: null`. Query sai hoặc lỗi backend trả `errors`; client phải kiểm tra body kể cả HTTP thành công. Thao tác ghi giữ qua REST; chưa có mutation. Giới hạn độ sâu query là 8, không tắt cost analysis mặc định của thư viện.
+
+## gRPC — chapter 5
+
+[tracking.proto](src/Tracking.Grpc/Protos/tracking.proto) khai báo unary `Ready`, `CreateShipment`, `GetShipment`, `AddEvent`, `GetHistory` và server streaming `StreamHistory`. Streaming trả snapshot lịch sử theo version rồi kết thúc; thông báo trực tiếp tiếp tục dùng SignalR.
+
+Tracking.Grpc dùng `GrpcServices="Both"` để sinh hai stub dùng chung. Không sửa mã sinh trong obj hoặc đổi số field đã sử dụng. API dùng lại channel và đặt deadline cho từng RPC; truyền CancellationToken từ HTTP tới gRPC. Dịch vụ kiểm tra enum/đầu vào cả khi được gọi trực tiếp.
+
+Luồng ghi: Console → REST → gRPC → transaction SQLite → protobuf phản hồi → SignalR đúng group → JSON 201. Lưu và push chưa phải giao dịch phân tán: nếu API dừng sau commit, khách có thể lỡ push và cần đọc history. Timeout lệnh ghi không chứng minh thao tác đã bị rollback; khi thử lại, giữ cùng Idempotency-Key và nội dung. API không tự gửi lại lệnh ghi.
+
+## Cấu hình và dữ liệu cũ
+
+| Nơi đặt biến môi trường | Biến | Mặc định |
+| --- | --- | --- |
+| Hai client | `TRACKING_API_URL` | `http://localhost:5080` |
+| API | `DataService__Address` | `http://localhost:5101` |
+| API | `DataService__TimeoutSeconds` | 3 giây, giới hạn 0,1–30 |
+| DataService | `Storage__Path` | `../Tracking.Api/data/tracking.db` |
+
+Ví dụ trong terminal API: `$env:DataService__Address = "http://localhost:5101"`.
+Địa chỉ lắng nghe dùng `--urls` như hướng dẫn chạy.
+
+DataService sở hữu SQLite; API không truy cập file database. Với `dotnet run --project src/Tracking.DataService`, mặc định vẫn dùng `src/Tracking.Api/data/tracking.db` để giữ dữ liệu chapter 1–3, không cần đổi lược đồ. Đường dẫn tương đối tính theo working directory của DataService; nên đặt Storage__Path tuyệt đối khi chạy từ nơi khác. Chỉ chạy một DataService ghi vào database này.
+
+Backend dừng: API vẫn sống nhưng readiness trả 503, REST trả 503. RPC quá deadline: REST trả 504. GraphQL báo lỗi có code `UNAVAILABLE` hoặc `DEADLINEEXCEEDED`. Khi backend chạy lại, channel phục hồi sau thời gian backoff; đợi `/health/ready` trả 200 rồi thao tác tiếp.
+
+## Kiểm thử
 
 ```powershell
 dotnet run --project tests/Tracking.Checks
+# Chỉ kiểm tra phần mới:
+dotnet run --project tests/Tracking.Checks --no-build -- --chapter45
 ```
 
-Chương trình tự mở API ở một cổng trống, dùng database kiểm thử riêng trong `artifacts/`, kiểm tra REST, nhóm SignalR, theo dõi nhiều mã, lỗi, cập nhật đồng thời và dữ liệu sau restart, rồi dừng đúng tiến trình do nó tạo.
-Các client kiểm thử dùng kết nối SignalR thật; không cần mở API thủ công trước. Bộ kiểm thử còn chạy chính hai Console App bằng stdin/stdout để thử menu, dữ liệu tiếng Việt, đăng ký/hủy, thông báo trong menu, retry ban đầu và reconnect.
+Bộ kiểm thử tự chạy DataService và API ở hai cổng trống, database riêng trong artifacts và dừng đúng tiến trình nó tạo. Kiểm tra cả Console thật qua stdin/stdout, REST, SignalR WebSocket, GraphQL và gRPC HTTP/2. Server chậm trong bộ kiểm thử giúp xác nhận deadline/cancellation và HTTP 504; dịch vụ thật không có chế độ giả lập.
 
-## Tài liệu học và giới hạn của mốc này
+Build thành công với **0 warning/0 error**, kiểm thử toàn bộ **113/113 đạt** (10/12/2026). Xem [kết quả nghiệm thu chapter 1–5](docs/kiem-thu-chuong01-05.md).
 
-- [Chapter 01: Client/server và MEP](docs/chapters/chapter01.md)
-- [Chapter 02: RESTful API](docs/chapters/chapter02.md)
-- [Chapter 03: SignalR](docs/chapters/chapter03.md)
-- [Báo cáo tiến độ chương 1–3](docs/bao-cao-chuong01-03.md)
-- [Kết quả kiểm thử: 73/73 đạt](docs/kiem-thu-chuong01-03.md)
-- [Bản yêu cầu hoàn thiện giai đoạn 1 đã rà soát](docs/de-bai-giai-doan1-chapter01-03.md)
+## Tài liệu và giới hạn
 
-Thông báo SignalR không được lưu bền trong kết nối: nếu offline, client đọc lại lịch sử REST. Nếu hết lượt reconnect, client hướng dẫn chạy lại để đồng bộ.
-Nhóm theo mã phục vụ minh họa phạm vi thông báo; phiên bản học tập chưa có xác thực/phân quyền và chỉ chạy một API instance. Không coi nhóm SignalR là cơ chế phân quyền.
-Lịch sử commit ghi nhận quá trình phát triển thực tế trong phiên làm bài, không thay đổi ngày commit để giả lập các tuần học.
+- [Chapter 01](docs/chapters/chapter01.md), [Chapter 02](docs/chapters/chapter02.md), [Chapter 03](docs/chapters/chapter03.md).
+- [Chapter 04: GraphQL](docs/chapters/chapter04.md), [Chapter 05: gRPC](docs/chapters/chapter05.md).
+- [Báo cáo bổ sung chapter 4–5](docs/bao-cao-chuong04-05.md).
+- [Báo cáo mốc cũ chapter 1–3](docs/bao-cao-chuong01-03.md), [kiểm thử mốc cũ](docs/kiem-thu-chuong01-03.md).
+- [Yêu cầu giai đoạn 1, lưu để đối chiếu](docs/de-bai-giai-doan1-chapter01-03.md).
+
+Mốc này chạy một API và một DataService, chưa xác thực/phân quyền. SignalR groups chỉ phân luồng, không bảo vệ dữ liệu. gRPC HTTP/2 không TLS phục vụ học tập trên máy. Chưa có RabbitMQ, Notification Service độc lập, Dockerfile/Compose và báo cáo cuối kì đầy đủ. Hoàn thành năm chương chưa đồng nghĩa hoàn thành toàn bộ đề 08.
+
+Lịch sử Git ghi nhận thay đổi thực tế, không giả ngày commit; database, bin/obj, log và artifacts không đưa vào Git.

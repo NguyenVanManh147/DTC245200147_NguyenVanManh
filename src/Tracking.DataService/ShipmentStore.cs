@@ -4,7 +4,7 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Tracking.Contracts;
 
-namespace Tracking.Api;
+namespace Tracking.DataService;
 
 public sealed class DomainException(int status, string message) : Exception(message)
 {
@@ -76,12 +76,15 @@ public sealed class ShipmentStore
                 request.Recipient.Trim(), request.Location.Trim(), ShipmentStatus.Created, now, now, 1);
         }, null);
 
-    public Shipment Add(string code, AddShipmentEvent request, string? key, string correlationId) => Mutate(
+    public Shipment Add(string code, AddShipmentEvent request, string? key, string correlationId)
+    {
+        // Protobuf accepts unknown numeric enum values. Validate before hashing JSON.
+        if (!Enum.IsDefined(request.Status)) throw new DomainException(400, "Trạng thái không hợp lệ.");
+        return Mutate(
         "event:" + code, request, key, correlationId, () =>
         {
             ValidateText(request.Location, "Vị trí");
             if (request.Note?.Length > 1000) throw new DomainException(400, "Ghi chú tối đa 1000 ký tự.");
-            if (!Enum.IsDefined(request.Status)) throw new DomainException(400, "Trạng thái không hợp lệ.");
             var old = Get(code) ?? throw new DomainException(404, "Không tìm thấy bưu gửi.");
             var sameStatus = old.Status == request.Status;
             if (old.Status == ShipmentStatus.Delivered || !sameStatus && !ShipmentRules.CanTransition(old.Status, request.Status))
@@ -91,6 +94,7 @@ public sealed class ShipmentStore
             return old with { Location = request.Location.Trim(), Status = request.Status,
                 UpdatedAt = DateTimeOffset.UtcNow, Version = old.Version + 1 };
         }, request.Note);
+    }
 
     private Shipment Mutate<T>(string scope, T request, string? key, string correlationId, Func<Shipment> factory, string? note)
     {

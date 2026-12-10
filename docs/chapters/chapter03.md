@@ -1,5 +1,7 @@
 # Tuần 03 — SignalR
 
+> Nội dung tại mốc chapter 3. Hub vẫn ở API; từ chapter 5, API gọi Tracking.DataService qua gRPC để lưu trước khi phát SignalR. Hướng dẫn chạy hiện tại ở README.
+
 Nguồn: chapter03.pdf, mục 3.1–3.3. Hub và nhóm được áp dụng cho từng mã bưu gửi.
 
 ## Bài thực hành

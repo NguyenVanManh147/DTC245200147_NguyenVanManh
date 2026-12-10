@@ -1,0 +1,65 @@
+syntax = "proto3";
+package tracking.v1;
+option csharp_namespace = "Tracking.Grpc";
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+
+// Internal API. Field numbers are part of the wire contract; do not renumber them.
+service TrackingData {
+  rpc Ready (google.protobuf.Empty) returns (google.protobuf.Empty);
+  rpc CreateShipment (CreateRequest) returns (MutationReply);
+  rpc GetShipment (TrackingRequest) returns (ShipmentMessage);
+  rpc AddEvent (EventRequest) returns (MutationReply);
+  rpc GetHistory (TrackingRequest) returns (HistoryReply);
+  // A finite snapshot, ordered by version. Live notifications remain on SignalR.
+  rpc StreamHistory (TrackingRequest) returns (stream ShipmentEventMessage);
+}
+
+enum ShipmentState {
+  CREATED = 0;
+  IN_TRANSIT = 1;
+  AT_HUB = 2;
+  DELIVERED = 3;
+  FAILED = 4;
+}
+message TrackingRequest { string tracking_code = 1; }
+message CreateRequest {
+  string sender = 1;
+  string recipient = 2;
+  string location = 3;
+  optional string idempotency_key = 4;
+  string correlation_id = 5;
+}
+message EventRequest {
+  string tracking_code = 1;
+  ShipmentState status = 2;
+  string location = 3;
+  optional string note = 4;
+  optional string idempotency_key = 5;
+  string correlation_id = 6;
+}
+message ShipmentMessage {
+  string tracking_code = 1;
+  string sender = 2;
+  string recipient = 3;
+  string location = 4;
+  ShipmentState status = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp updated_at = 7;
+  int64 version = 8;
+}
+message ShipmentEventMessage {
+  string event_id = 1;
+  string tracking_code = 2;
+  ShipmentState status = 3;
+  string location = 4;
+  google.protobuf.Timestamp occurred_at = 5;
+  optional string note = 6;
+  int64 version = 7;
+  string correlation_id = 8;
+}
+message MutationReply {
+  ShipmentMessage shipment = 1;
+  ShipmentEventMessage event = 2;
+}
+message HistoryReply { repeated ShipmentEventMessage events = 1; }

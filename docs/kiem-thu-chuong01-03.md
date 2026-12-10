@@ -1,5 +1,7 @@
 # Kết quả kiểm thử đến chapter 3
 
+> Hồ sơ mốc chapter 3. Kết quả hiện tại được ghi riêng tại kiem-thu-chuong01-05.md.
+
 Ngày thực hiện: 26/11/2026. Môi trường: Windows, .NET SDK 10.0.404, target net10.0.
 
 ## Build

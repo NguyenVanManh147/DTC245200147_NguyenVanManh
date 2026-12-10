@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Tracking.Contracts;
@@ -74,6 +75,29 @@ public sealed class CustomerSession : IAsyncDisposable
             var shipment = (await response.Content.ReadFromJsonAsync<Shipment>(WireJson.Options, stop))!;
             ConsoleView.Message($"Mã: {shipment.TrackingCode}\nNgười gửi: {shipment.Sender}\nNgười nhận: {shipment.Recipient}\nTrạng thái: {shipment.Status}\nVị trí: {shipment.Location}\nCập nhật: {shipment.UpdatedAt.ToLocalTime():dd/MM/yyyy HH:mm:ss}");
         }
+    }
+
+    public async Task ShowGraphql(string input)
+    {
+        var code = Code(input);
+        const string query = """
+            query TrackingDetails($code: String!) {
+              shipment(trackingCode: $code) {
+                trackingCode status location
+                history { version status location occurredAt note }
+              }
+            }
+            """;
+        using var response = await http.PostAsJsonAsync("/graphql", new { query, variables = new { code } }, stop);
+        ConsoleView.Message($"HTTP {(int)response.StatusCode} {response.StatusCode} [GraphQL]");
+        var body = await response.Content.ReadAsStringAsync(stop);
+        if (!response.IsSuccessStatusCode) { ConsoleView.Message(body); return; }
+        using var json = JsonDocument.Parse(body);
+        if (json.RootElement.TryGetProperty("errors", out var errors))
+        { ConsoleView.Message("Lỗi GraphQL: " + errors); return; }
+        if (json.RootElement.GetProperty("data").GetProperty("shipment").ValueKind == JsonValueKind.Null)
+        { ConsoleView.Message("Không tìm thấy bưu gửi."); return; }
+        ConsoleView.Message(JsonSerializer.Serialize(json.RootElement.GetProperty("data"), new JsonSerializerOptions { WriteIndented = true }));
     }
 
     public async Task Watch(string input)

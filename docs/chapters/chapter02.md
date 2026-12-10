@@ -1,5 +1,7 @@
 # Tuần 02 — RESTful API
 
+> Nội dung tại mốc chapter 1–3. Hợp đồng REST được giữ; hiện nghiệp vụ và SQLite nằm trong Tracking.DataService, xem README để chạy hai service.
+
 Nguồn: chapter02.pdf, mục 2.1–2.3. Áp dụng tài nguyên bưu gửi thay cho bài nộp trong ví dụ EduSubmit.
 
 ## Bài thực hành đã triển khai

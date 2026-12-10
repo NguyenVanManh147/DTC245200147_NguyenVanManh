@@ -1,5 +1,7 @@
 # Báo cáo tiến độ đề 08 — đến chapter 3
 
+> Báo cáo mốc cũ. Hiện đã tiếp tục đến chapter 5; xem README và bao-cao-chuong04-05.md.
+
 **Sinh viên:** Nguyễn Văn Mạnh — **MSSV:** DTC245200147.
 
 ## 1. Bài toán và phạm vi

@@ -10,6 +10,10 @@ using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.Extensions.DependencyInjection;
 using Tracking.Contracts;
+using Google.Protobuf.WellKnownTypes;
+using Grpc.Core;
+using Grpc.Net.Client;
+using Tracking.Grpc;
 
 Console.OutputEncoding = Encoding.UTF8;
 var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
@@ -22,8 +26,15 @@ socket.Start();
 var port = ((IPEndPoint)socket.LocalEndpoint).Port;
 socket.Stop();
 var address = $"http://127.0.0.1:{port}";
+using var dataSocket = new TcpListener(IPAddress.Loopback, 0);
+dataSocket.Start();
+var dataAddress = $"http://127.0.0.1:{((IPEndPoint)dataSocket.LocalEndpoint).Port}";
+dataSocket.Stop();
+using var dataChannel = GrpcChannel.ForAddress(dataAddress);
+var dataClient = new TrackingData.TrackingDataClient(dataChannel);
 using var http = new HttpClient { BaseAddress = new Uri(address), Timeout = TimeSpan.FromSeconds(10) };
 Process? server = null;
+Process? dataServer = null;
 var log = new ConcurrentQueue<string>();
 var checks = 0;
 void Check(bool condition, string label)
@@ -33,6 +44,7 @@ void Check(bool condition, string label)
 }
 async Task StartServer()
 {
+    await StartDataServer();
     var start = new ProcessStartInfo("dotnet")
     {
         WorkingDirectory = Path.Combine(root, "src/Tracking.Api"), UseShellExecute = false, CreateNoWindow = true,
@@ -41,7 +53,8 @@ async Task StartServer()
     start.ArgumentList.Add(apiDll);
     start.ArgumentList.Add("--urls");
     start.ArgumentList.Add(address);
-    start.Environment["Storage__Path"] = Path.Combine(artifacts, "test.db");
+    start.Environment["DataService__Address"] = dataAddress;
+    start.Environment["DataService__TimeoutSeconds"] = "1";
     start.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
     server = Process.Start(start) ?? throw new InvalidOperationException("Không chạy được API.");
     server.OutputDataReceived += (_, e) => { if (e.Data is not null) log.Enqueue(e.Data); };
@@ -57,12 +70,49 @@ async Task StartServer()
     }
     throw new TimeoutException("API không sẵn sàng: " + string.Join('\n', log));
 }
+async Task StartDataServer()
+{
+    if (dataServer is not null) return;
+    var start = new ProcessStartInfo("dotnet")
+    {
+        WorkingDirectory = Path.Combine(root, "src/Tracking.DataService"), UseShellExecute = false, CreateNoWindow = true,
+        RedirectStandardOutput = true, RedirectStandardError = true
+    };
+    start.ArgumentList.Add(Path.Combine(root, "src/Tracking.DataService/bin", configuration, "net10.0/Tracking.DataService.dll"));
+    start.ArgumentList.Add("--urls");
+    start.ArgumentList.Add(dataAddress);
+    start.Environment["Storage__Path"] = Path.Combine(artifacts, "test.db");
+    start.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
+    dataServer = Process.Start(start) ?? throw new InvalidOperationException("Không chạy được DataService.");
+    dataServer.OutputDataReceived += (_, e) => { if (e.Data is not null) log.Enqueue("[DataService] " + e.Data); };
+    dataServer.ErrorDataReceived += (_, e) => { if (e.Data is not null) log.Enqueue("[DataService] " + e.Data); };
+    dataServer.BeginOutputReadLine();
+    dataServer.BeginErrorReadLine();
+    for (var i = 0; i < 100; i++)
+    {
+        if (dataServer.HasExited) throw new InvalidOperationException("DataService dừng: " + string.Join('\n', log));
+        try { await dataClient.ReadyAsync(new Empty(), deadline: DateTime.UtcNow.AddMilliseconds(500)); return; }
+        catch (RpcException) { }
+        await Task.Delay(100);
+    }
+    throw new TimeoutException("DataService không sẵn sàng: " + string.Join('\n', log));
+}
+async Task StopDataServer()
+{
+    if (dataServer is null) return;
+    if (!dataServer.HasExited) { dataServer.Kill(entireProcessTree: true); await dataServer.WaitForExitAsync(); }
+    dataServer.Dispose();
+    dataServer = null;
+}
 async Task StopServer()
 {
-    if (server is null) return;
-    if (!server.HasExited) { server.Kill(entireProcessTree: true); await server.WaitForExitAsync(); }
-    server.Dispose();
-    server = null;
+    if (server is not null)
+    {
+        if (!server.HasExited) { server.Kill(entireProcessTree: true); await server.WaitForExitAsync(); }
+        server.Dispose();
+        server = null;
+    }
+    await StopDataServer();
 }
 async Task<HttpResponseMessage> Post(string path, object body, string? key = null)
 {
@@ -94,6 +144,8 @@ async Task WaitFor(Func<bool> predicate)
 try
 {
     await StartServer();
+    if (!args.Contains("--chapter45"))
+    {
     using (var home = await http.GetAsync("/")) Check(home.IsSuccessStatusCode, "Chapter 01: client HTTP gọi API độc lập");
     var a = await Create("Nguyễn Văn Mạnh", "create-a");
     var b = await Create("Người gửi B", "create-b");
@@ -305,6 +357,9 @@ try
         await customer.Input("0");
         Check(await customer.Exit() == 0, "Hết lượt retry vẫn quay lại menu và thoát được");
     }
+    }
+    if (server is null) await StartServer();
+    await Chapter45Checks.Run(http, dataAddress, root, configuration, Check, StopDataServer, StartDataServer);
     Console.WriteLine($"\nTHÀNH CÔNG: {checks} kiểm tra. Log: {artifacts}");
 }
 catch (Exception ex)

@@ -1,0 +1,47 @@
+@api = http://localhost:5080
+@code = MA_BUU_GUI
+
+### Compact: only selected fields
+POST {{api}}/graphql
+Content-Type: application/json
+
+{
+  "query": "query Compact($code: String!) { shipment(trackingCode: $code) { trackingCode status } }",
+  "variables": { "code": "{{code}}" }
+}
+
+### Nested history, one HTTP request
+POST {{api}}/graphql
+Content-Type: application/json
+
+{
+  "query": "query Details($code: String!) { parcel: shipment(trackingCode: $code) { trackingCode sender recipient status location history { eventId version status location occurredAt note correlationId } } }",
+  "variables": { "code": "{{code}}" }
+}
+
+### Separate history resolver
+POST {{api}}/graphql
+Content-Type: application/json
+
+{
+  "query": "query($code: String!) { history(trackingCode: $code) { version status location } }",
+  "variables": { "code": "{{code}}" }
+}
+
+### Missing shipment: data.shipment is null
+POST {{api}}/graphql
+Content-Type: application/json
+
+{ "query": "{ shipment(trackingCode: \"UNKNOWN\") { trackingCode } }" }
+
+### Invalid field: errors
+POST {{api}}/graphql
+Content-Type: application/json
+
+{ "query": "{ shipment(trackingCode: \"UNKNOWN\") { secret } }" }
+
+### Inspect actual schema
+POST {{api}}/graphql
+Content-Type: application/json
+
+{ "query": "{ __type(name: \"Shipment\") { fields { name } } }" }

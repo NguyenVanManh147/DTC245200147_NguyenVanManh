@@ -1,5 +1,7 @@
 # ĐỀ TÀI 08 — HỆ THỐNG THEO DÕI BƯU GỬI
 
+> Hồ sơ giai đoạn 1, lưu để đối chiếu. Yêu cầu tiếp tục hiện tại đã mở phạm vi đến Chapter 05; xem README và báo cáo chapter 4–5. Điểm dừng Chapter 03 dưới đây áp dụng cho lần bàn giao cũ.
+
 ## Giai đoạn 1: Hoàn thiện theo kiến thức Chapter 01–03
 
 ### 1. Nhiệm vụ và giới hạn

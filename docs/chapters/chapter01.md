@@ -1,5 +1,7 @@
 # Tuần 01 — Client/server và mô hình trao đổi thông điệp
 
+> Nội dung tại mốc chapter 1–3. Với kiến trúc hiện tại, chạy thêm Tracking.DataService theo README trước khi chạy API/client.
+
 Nguồn đối chiếu: chapter01.pdf, mục 1.1–1.3. Áp dụng bài mẫu sang đề 08: Hệ thống theo dõi bưu gửi.
 
 ## Mục tiêu và sản phẩm

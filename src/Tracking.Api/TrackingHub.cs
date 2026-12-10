@@ -1,19 +1,26 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.SignalR;
+using Grpc.Core;
 
 namespace Tracking.Api;
 
 // Chapter 03: REST ghi dữ liệu; hub chỉ đăng ký và đẩy thông báo.
-public sealed partial class TrackingHub(ShipmentStore store) : Hub
+public sealed partial class TrackingHub(TrackingGateway gateway) : Hub
 {
     [GeneratedRegex("^BG[A-F0-9]{32}$", RegexOptions.CultureInvariant)]
     private static partial Regex CodePattern();
 
-    public Task Watch(string trackingCode)
+    public async Task Watch(string trackingCode)
     {
-        if (!CodePattern().IsMatch(trackingCode) || store.Get(trackingCode) is null)
+        if (trackingCode is null || !CodePattern().IsMatch(trackingCode))
             throw new HubException("Không tìm thấy mã bưu gửi hợp lệ.");
-        return Groups.AddToGroupAsync(Context.ConnectionId, GroupName(trackingCode));
+        try
+        {
+            if (await gateway.Get(trackingCode, Context.ConnectionAborted) is null)
+                throw new HubException("Không tìm thấy mã bưu gửi hợp lệ.");
+        }
+        catch (RpcException ex) { throw new HubException(RpcErrors.Detail(ex)); }
+        await Groups.AddToGroupAsync(Context.ConnectionId, GroupName(trackingCode));
     }
 
     public Task Unwatch(string trackingCode) =>

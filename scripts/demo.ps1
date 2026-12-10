@@ -12,14 +12,17 @@ try {
     Write-Host "dotnet run --project src/Customer.Client --no-build -- $code" -ForegroundColor Cyan
     $null = Read-Host 'Khi khách đã kết nối, nhấn Enter để cập nhật hành trình'
     foreach ($status in @('InTransit', 'AtHub', 'Delivered')) {
-        $update = @{ status = $status; location = "Điểm xử lý $status"; note = "Demo chapter 3: $status" } | ConvertTo-Json
+        $update = @{ status = $status; location = "Điểm xử lý $status"; note = "Demo chapter 1–5: $status" } | ConvertTo-Json
         $null = Invoke-RestMethod -Method Post -Uri "$api/shipments/$code/events" -ContentType 'application/json; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes($update))
         Write-Host "Đã cập nhật $status. Kiểm tra thông báo tại terminal khách hàng."
         if ($status -ne 'Delivered') { $null = Read-Host 'Nhấn Enter để sang bước tiếp theo' }
     }
     Invoke-RestMethod -Uri "$api/shipments/$code/history" | Format-Table version,status,location,occurredAt
+    $query = @{ query = 'query($code: String!) { shipment(trackingCode: $code) { trackingCode status location history { version status location } } }'; variables = @{ code = $code } } | ConvertTo-Json -Depth 5
+    Write-Host 'Tra cứu tổng hợp bằng GraphQL:' -ForegroundColor Cyan
+    Invoke-RestMethod -Method Post -Uri "$api/graphql" -ContentType 'application/json; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes($query)) | ConvertTo-Json -Depth 10
 }
 catch {
-    Write-Error "Không thực hiện được demo: $($_.Exception.Message). Kiểm tra API đã chạy tại $api."
+    Write-Error "Không thực hiện được demo: $($_.Exception.Message). Kiểm tra DataService và API đã chạy tại $api."
     exit 1
 }
